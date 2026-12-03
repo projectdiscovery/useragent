@@ -3,8 +3,8 @@ module github.com/projectdiscovery/useragent
 go 1.26.0
 
 require (
-	github.com/projectdiscovery/goflags v0.2.2
-	github.com/projectdiscovery/utils v0.11.16
+	github.com/projectdiscovery/goflags v0.2.3
+	github.com/projectdiscovery/utils v0.11.17
 	github.com/stretchr/testify v1.12.1
 )
 
