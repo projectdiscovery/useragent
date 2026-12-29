@@ -45,3 +45,19 @@ func TestPickWithFiltersBoundedCount(t *testing.T) {
 	require.Nil(t, err, "could not pick user agents")
 	require.Len(t, uas, 10, "unexpected length")
 }
+
+func TestContainsTagsCountsWantedTags(t *testing.T) {
+	// a Safari user agent carries several tags with "Safari" in them
+	ua := &UserAgent{Tags: []string{"Safari 17 on macOS", "Safari 17", "Safari", "macOS"}}
+	require.True(t, ContainsTags(ua, "Safari"))
+	require.True(t, ContainsTags(ua, "Safari", "macOS"))
+	require.False(t, ContainsTags(ua, "Safari", "Windows"))
+	require.True(t, Safari(ua))
+}
+
+func TestPickWithSafariFilter(t *testing.T) {
+	uas, err := PickWithFilters(1, Safari)
+	require.Nil(t, err)
+	require.Len(t, uas, 1)
+	require.True(t, Safari(uas[0]))
+}
