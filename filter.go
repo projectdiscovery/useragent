@@ -24,15 +24,21 @@ func ContainsTagsAny(userAgent *UserAgent, tags ...string) bool {
 
 // ContainsTags returns true if the user agent contains all provided tags
 func ContainsTags(userAgent *UserAgent, tags ...string) bool {
-	foundTags := make(map[string]struct{})
-	for _, tag := range userAgent.Tags {
-		for _, wantedTag := range tags {
+	// count the wanted tags that were found, not the user agent tags that matched:
+	// one wanted tag can be in several of them ("Safari", "Safari 17", ...)
+	for _, wantedTag := range tags {
+		found := false
+		for _, tag := range userAgent.Tags {
 			if strings.Contains(tag, wantedTag) {
-				foundTags[tag] = struct{}{}
+				found = true
+				break
 			}
 		}
+		if !found {
+			return false
+		}
 	}
-	return len(foundTags) == len(tags)
+	return true
 }
 
 // Mobile checks if the user agent has typical mobile tags
