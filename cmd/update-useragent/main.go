@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/projectdiscovery/useragent"
 	sliceutil "github.com/projectdiscovery/utils/slice"
@@ -43,32 +45,16 @@ func main() {
 func getUserAgents() []*useragent.UserAgent {
 	var userAgents []*useragent.UserAgent
 
+	apiKey := strings.TrimSpace(os.Getenv("WHATISMYBROWSER_KEY"))
+	if apiKey == "" {
+		log.Fatal("API key is empty. Please set the WHATISMYBROWSER_KEY environment variable.")
+	}
 	httpClient := buildHttpClient()
 	for _, browser := range browsers {
 		whatismybrowserApiUrl := fmt.Sprintf(`https://api.whatismybrowser.com/api/v2/user_agent_database_search?order_by=times_seen%%20desc&hardware_type=computer&limit=300&offset=500&software_name=%s`, browser)
-		req, err := http.NewRequest("GET", whatismybrowserApiUrl, nil)
+		whatismybrowserResponse, err := searchUserAgents(httpClient, whatismybrowserApiUrl, apiKey)
 		if err != nil {
-			continue
-		}
-		apiKey := os.Getenv("WHATISMYBROWSER_KEY")
-		if apiKey == "" {
-			log.Fatal("API key is empty. Please set the WHATISMYBROWSER_KEY environment variable.")
-		}
-		req.Header.Add("X-API-KEY", apiKey)
-
-		resp, err := httpClient.Do(req)
-		if err != nil {
-			continue
-		}
-
-		data, err := io.ReadAll(resp.Body)
-		if err != nil {
-			continue
-		}
-
-		var whatismybrowserResponse WhatismybrowserResponse
-		err = json.Unmarshal(data, &whatismybrowserResponse)
-		if err != nil {
+			log.Printf("could not get the user agents of %s: %s\n", browser, err)
 			continue
 		}
 		for _, userAgent := range whatismybrowserResponse.SearchResults.UserAgents {
@@ -92,6 +78,44 @@ func getUserAgents() []*useragent.UserAgent {
 		}
 	}
 	return userAgents
+}
+
+// searchUserAgents returns the response of the API, or the code of its error.
+func searchUserAgents(httpClient *http.Client, apiURL, apiKey string) (*WhatismybrowserResponse, error) {
+	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Add("X-API-KEY", apiKey)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	response := &WhatismybrowserResponse{}
+	err = json.Unmarshal(data, response)
+	if response.Result.Code == "error" {
+		// not the message, it can contain the API key
+		return nil, fmt.Errorf("%s: %s", resp.Status, response.Result.MessageCode)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status %s", resp.Status)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("could not decode the response: %w", err)
+	}
+	if len(response.SearchResults.UserAgents) == 0 {
+		return nil, errors.New("the response has no user agents")
+	}
+	return response, nil
 }
 
 func hasUidSuffix(s string) bool {
